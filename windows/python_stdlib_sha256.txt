@@ -1,0 +1,4 @@
+# The standard-library zips (python3XY.zip) that windows\pack.ps1 accepts when it packs Python into the exe.
+# A .zip cannot carry an Authenticode signature, so its SHA-256 is pinned here; pack.ps1 refuses any other.
+# One line per accepted zip: <sha256> <the embeddable package it came from> <the zip's name> <how it was checked>
+7d0f59c930e7d3d9352399ea3c95c0272489b3c09a8e95faaedfa8a23e20e5b1 python-3.11.9-embed-amd64.zip python311.zip package MD5 6d9aa08531d48fcc261ba667e2df17c4 = the MD5 python.org lists for it (checked 2026-12-04); package SHA-256 009d6bf7e3b2ddca3d784fa09f90fe54336d5b60f0e0f305c37f400bf83cfd3b; its .exe/.dll/.pyd Valid-signed by the Python Software Foundation

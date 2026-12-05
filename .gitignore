@@ -1,0 +1,8 @@
+room/
+local/
+config.json
+__pycache__/
+The Line.exe
+dist/
+*.pdb
+app/mac/build/

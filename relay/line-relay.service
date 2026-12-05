@@ -1,0 +1,48 @@
+# The Line relay as a systemd service (Linux server). Install, as root:
+#   useradd --system --home /var/lib/line-relay --shell /usr/sbin/nologin linerelay
+#   install -d -o linerelay -g linerelay -m 700 /var/lib/line-relay
+#   install -D -m 644 relay.py /opt/line-relay/relay.py
+#   sudo -u linerelay python3 /opt/line-relay/relay.py make-cert --data /var/lib/line-relay --ip <the server's public IP>
+#   install -m 644 line-relay.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now line-relay
+#   ufw allow 443/tcp        (only if a firewall is on; this is the one port the relay needs)
+# Then: sudo -u linerelay python3 /opt/line-relay/relay.py new-room --data /var/lib/line-relay
+[Unit]
+Description=The Line relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=linerelay
+Group=linerelay
+ExecStart=/usr/bin/python3 -I /opt/line-relay/relay.py serve --data /var/lib/line-relay --host 0.0.0.0 --port 443
+Restart=always
+RestartSec=3
+# Port 443 without root, and nothing else
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+# It may write only its own folder
+ProtectSystem=strict
+ReadWritePaths=/var/lib/line-relay
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+UMask=0077
+MemoryMax=200M
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target
