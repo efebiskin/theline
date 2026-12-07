@@ -53,7 +53,7 @@ if [ "$BUNDLE" = 1 ]; then
   # The program files only: no config.json, local/, room/, .git, windows/ or app/ (those are data or other builds).
   PROG="$APP/Contents/Resources/program"
   mkdir -p "$PROG/tools"
-  for f in server.py index.html accounts.py keystore.py linecrypt.py local_tools.py relay_sync.py voice.py; do cp "$ROOT/$f" "$PROG/$f"; done
+  for f in server.py index.html accounts.py keystore.py linecrypt.py local_tools.py phone_bridge.py qr.py relay_sync.py voice.py; do cp "$ROOT/$f" "$PROG/$f"; done
   rsync -a --exclude '__pycache__' --exclude '.DS_Store' "$ROOT/tools/" "$PROG/tools/"
   MODE_KEY=(-c "Add :LineBundled bool true")
   SHOWS="its own program files; data in ~/Library/Application Support/The Line"

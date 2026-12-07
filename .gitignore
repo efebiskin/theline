@@ -6,3 +6,4 @@ The Line.exe
 dist/
 *.pdb
 app/mac/build/
+app/phone-core/.build/

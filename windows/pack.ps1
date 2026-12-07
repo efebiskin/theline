@@ -32,7 +32,7 @@ try {
     if ($LASTEXITCODE -eq 0 -and $out) { $files = @($out); $how = 'git ls-files' }
 } catch { }
 if ($files.Count -eq 0) {
-    $files = @('server.py', 'index.html', 'accounts.py', 'keystore.py', 'linecrypt.py', 'local_tools.py', 'relay_sync.py', 'voice.py', 'README.md')
+    $files = @('server.py', 'index.html', 'accounts.py', 'keystore.py', 'linecrypt.py', 'local_tools.py', 'phone_bridge.py', 'qr.py', 'relay_sync.py', 'voice.py', 'README.md')
     if (Test-Path (Join-Path $Root 'tools')) {
         $files += @(Get-ChildItem (Join-Path $Root 'tools') -Filter '*.py' -File | ForEach-Object { 'tools/' + $_.Name })
     }

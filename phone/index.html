@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#0A0A0A">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="The Line">
+<title>The Line</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230A0A0A'/%3E%3Crect x='11.5' y='29' width='30.5' height='6' rx='3' fill='%23C8FF00'/%3E%3Ccircle cx='51' cy='32' r='5.5' fill='%23C8FF00'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script src="core.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header id="top">
+  <button type="button" id="back" class="tbtn" aria-label="Back to the sessions" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+  <div id="title">
+    <div id="tname">The Line</div>
+    <div id="tsub" class="mono" role="status" aria-live="polite"><span id="live" class="ldot" aria-hidden="true"></span><span id="tstat">phone</span></div>
+  </div>
+  <button type="button" id="gear" class="tbtn" aria-label="Settings" aria-haspopup="dialog" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+  </button>
+</header>
+
+<main id="view">
+  <!-- 1. Pair -->
+  <section id="pair" class="screen" aria-labelledby="pairh" hidden>
+    <h1 id="pairh" class="brand">The <em>Line</em></h1>
+    <p class="mono">Phone</p>
+    <p class="lead">Pair this phone with your computer. On the computer open Settings, 05 Sync, Phone, press Pair a phone, and copy the code it shows once.</p>
+    <label for="code" class="mono lbl">Pairing code</label>
+    <textarea id="code" rows="4" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="LINEPHONE1-..."></textarea>
+    <p id="pairerr" class="err" role="alert" hidden></p>
+    <button type="button" id="pairbtn" class="primary">Pair</button>
+    <p class="fine">The code works once, for 10 minutes. This phone keeps its own key for your phone room only, never the room key of your machines.</p>
+  </section>
+
+  <!-- 2. Sessions -->
+  <section id="sessions" class="screen" aria-labelledby="sessh" hidden>
+    <h2 id="sessh" class="mono sec">Sessions</h2>
+    <ul id="slist" class="slist"></ul>
+    <div id="sempty" class="empty" hidden>
+      <strong>Nothing shared yet</strong>
+      <p>On the computer, tick the sessions this phone may see: Settings, 05 Sync, Phone.</p>
+    </div>
+  </section>
+
+  <!-- 3. Chat -->
+  <section id="chat" class="screen" aria-label="Chat" hidden>
+    <div id="lines" class="lines" role="log" aria-live="polite" aria-relevant="additions" tabindex="0"></div>
+    <div id="ronly" class="ronly mono" hidden></div>
+    <form id="composer" class="composer" novalidate>
+      <div id="askrow" class="askrow" role="group" aria-labelledby="asklbl" hidden>
+        <span id="asklbl" class="mono">Ask</span>
+        <div id="chips" class="chips"></div>
+      </div>
+      <p id="senderr" class="err" role="alert" hidden></p>
+      <div class="crow">
+        <label for="msg" class="vh">Message</label>
+        <textarea id="msg" rows="1" placeholder="Write to the room" autocomplete="off"></textarea>
+        <button type="button" id="stopbtn" class="stopbtn" aria-label="Stop whoever is answering" hidden>Stop</button>
+        <button type="submit" id="sendbtn" class="primary send" aria-label="Send">Send</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- 5. Removed -->
+  <section id="removed" class="screen" aria-labelledby="remh" hidden>
+    <h1 id="remh" class="brand">The <em>Line</em></h1>
+    <p id="remwhy" class="mono warnlbl"></p>
+    <p id="remtext" class="lead"></p>
+    <button type="button" id="repair" class="primary">Pair again</button>
+  </section>
+</main>
+
+<!-- 4. Settings sheet -->
+<div id="scrim" class="scrim" hidden></div>
+<div id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheeth" hidden>
+  <div class="sheethead">
+    <h2 id="sheeth" class="mono sec">Settings</h2>
+    <button type="button" id="sheetclose" class="tbtn" aria-label="Close settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <dl class="facts">
+    <dt>Relay</dt><dd id="f-relay"></dd>
+    <dt>Paired</dt><dd id="f-paired"></dd>
+    <dt>Connection</dt><dd id="f-conn"></dd>
+    <dt>Received</dt><dd id="f-recv"></dd>
+    <dt>Did not open</dt><dd id="f-bad"></dd>
+  </dl>
+  <div id="forgetbox">
+    <button type="button" id="forget" class="danger">Forget this computer</button>
+  </div>
+  <div id="confirm" class="confirm" role="alertdialog" aria-labelledby="confh" aria-describedby="confp" hidden>
+    <p id="confh" class="mono warnlbl">Forget this computer?</p>
+    <p id="confp">This deletes the key, the relay token and every line stored on this phone. The computer still lists this phone until you remove it there.</p>
+    <div class="crow">
+      <button type="button" id="confno" class="ghost">Keep</button>
+      <button type="button" id="confyes" class="danger solid">Forget</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

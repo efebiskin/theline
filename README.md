@@ -11,6 +11,37 @@ sharing the room between computers by git or the live relay.
 Downloads are on the [Releases](https://github.com/efebiskin/theline/releases) page: `The Line <version>.exe` for
 Windows, `The-Line-<version>-mac.zip` for a Mac. Or run it from the source (Python 3.9+, standard library only).
 
+1.5.1 (2026-12-05): **three fixes on the phone's side** (from the Mac's review of 1.5.0; still no app in a store).
+Retry could post a line twice when the first try was only slow: a `say` now carries the line's own `pid`, and the
+computer posts a pid once (a further try is answered ok and changes nothing; kept across a restart). The phone
+page could end up with two long polls after a pause and resume: one chain at most now. The keyboard no longer
+pulls a reader of older lines to the newest line, and the page scrolls back when iOS moves it (that last part is
+not tested on a real iPhone). See [docs/PHONE.md](docs/PHONE.md) and [docs/PHONE_CLIENT.md](docs/PHONE_CLIENT.md).
+
+1.5.0 (2026-12-05): **the phone's side, and acks** (steps 3 and 4 of the phone plan; still no app in a store).
+`phone/` is the phone's side as a web page (pair by pasted code, sessions, chat, Ask, Stop): the body of the later
+iPhone app, tested as a plain page. `app/phone-core/` is the same protocol in Swift (macOS only for now, no Xcode).
+The computer now answers every phone command it could open with an `ack`: ok, or refused with one short fixed word.
+A line going to the phone says `human`, `via: "phone"` and `re` (the phone's own event id), so the phone shows a
+line as sent, then clears it when it comes back, and shows a refusal in its own words. A local model's answer to a
+phone line wakes no Claude by @name while phone lines may not ask one. The pairing QR code may be up to 400 px wide.
+See [docs/PHONE.md](docs/PHONE.md) and [docs/PHONE_CLIENT.md](docs/PHONE_CLIENT.md).
+
+1.4.0 (2026-12-05): **pairing QR code** (step 2 of the phone plan; still no phone app). After Pair, Settings > 05
+Sync > Phone draws the pairing payload as a QR code (`theline://pair/` + the payload, black on white, with a
+countdown); the text form is behind "Show as text". The code is wiped on Done, when it runs out, on Remove, on a new
+Pair and when Settings closes. The encoder is `qr.py` (standard library only). Tests: `python3 tools/qr_test.py`
+(its own decoder; python-qrcode and OpenCV when they are installed). The Mac bundle's file list now carries
+`phone_bridge.py` (missing since 1.3.0) and `qr.py`. See [docs/PHONE.md](docs/PHONE.md).
+
+1.3.0 (2026-12-05): **phone bridge** (step 1 of the phone plan; no phone app yet). The phone never holds the room key:
+it gets an empty relay room of its own with its own key, and this computer copies the sessions ticked in Settings >
+05 Sync > Phone there (text lines and a small state only) and takes back only `say` and `stop`. A phone line is posted
+as yours through the same path as a typed line and shows "via phone"; while "A line from the phone may ask a Claude"
+is off (the default) it may address the room and the local models only. `config.json` `"phone": "never"` switches it
+all off on a machine. See [docs/PHONE.md](docs/PHONE.md). Tests: `python3 tools/phone_bridge_test.py` (the real
+relay on 127.0.0.1, one server, `tools/fake_phone.py`).
+
 1.2.1 (2026-12-05): the tour's Mac step says what the notch really shows (checked on a Mac against the notch app):
 the amber dot also means no AI is available, the count sits in a small ring, the menu has the newest AI line and three
 switches.

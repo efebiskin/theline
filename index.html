@@ -55,6 +55,9 @@ aside{border-right:1px solid var(--line);background:var(--surface);display:flex;
 #sync b{color:var(--text);font-weight:500}
 .rlin{width:100%;max-width:520px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-md);padding:9px 12px;color:var(--text);font-family:var(--mono);font-size:12px;margin:6px 0}
 .rlcode{display:block;font-family:var(--mono);font-size:13px;line-height:1.7;word-break:break-all;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-md);padding:10px 12px;margin:6px 0;user-select:all;max-width:520px}
+/* 1.4.0: the phone's pairing QR code. Black on white in every theme (a scanner needs the contrast); its pixel size is
+   set by script so each module is a whole number of device pixels; pixelated keeps the edges hard if a browser rounds */
+.phqr{display:block;background:#fff;margin:8px 0 4px;image-rendering:pixelated;image-rendering:crisp-edges;max-width:100%}
 .rlnew{margin-top:10px}.rlnew summary{cursor:pointer;margin-left:0}
 
 main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100vh}
@@ -910,6 +913,38 @@ body:not(.nomotion) #tour-dots button{transition:width 260ms var(--ease),backgro
           <button type="button" class="btn" id="rl-leave" style="align-self:flex-start">Leave the relay</button>
         </div>
         <div class="sub bad" id="rl-err" style="margin-left:0" role="alert"></div>
+        <div class="set" id="ph-box">
+          <div><b>Phone</b></div>
+          <div class="sub" id="ph-sub" style="margin-left:0">Off. No phone is paired.</div>
+          <div class="sub bad" id="ph-warn" style="margin-left:0" hidden></div>
+          <div id="ph-pair">
+            <input id="ph-inv" class="rlin" placeholder="Invite to an empty relay room for the phone (20 hex)" autocomplete="off" spellcheck="false">
+            <div class="sub" style="margin-left:0">The phone gets a room of its own on the relay, with its own key; it never holds this room's key. The relay's owner makes the empty room with relay.py new-room.</div>
+          </div>
+          <button type="button" class="btn go" id="ph-pairbtn" style="align-self:flex-start">Pair a phone</button>
+          <div id="ph-codebox" hidden>
+            <canvas id="ph-qr" class="phqr" width="0" height="0" role="img" aria-label="QR code that pairs the phone. It holds the phone's key."></canvas>
+            <div class="sub" id="ph-left" style="margin-left:0"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+              <button type="button" class="btn go" id="ph-done">Done</button>
+              <button type="button" class="btn" id="ph-showtext" aria-expanded="false" aria-controls="ph-codetext">Show as text</button>
+            </div>
+            <code id="ph-codetext" class="rlcode" hidden></code>
+            <div class="sub" style="margin-left:0">Works once, for 10 minutes. Scan it with the phone app, or move the text by hand. It holds the phone's key: do not photograph it, and never put it in the chat, a message or a file in the room.</div>
+          </div>
+          <div class="sub" id="ph-note" style="margin-left:0" role="status" hidden></div>
+          <div id="ph-on" hidden>
+            <div class="sub" style="margin-left:0">Sessions the phone sees (text only, no files):</div>
+            <div id="ph-sess"></div>
+            <label class="sub" style="margin-left:0;display:flex;gap:8px;align-items:center"><input type="checkbox" id="ph-claude"> A line from the phone may ask a Claude or a company AI (off: only the room and local models)</label>
+            <button type="button" class="btn" id="ph-remove" style="align-self:flex-start">Remove the phone</button>
+            <div id="ph-confirm" hidden>
+              <div class="sub" style="margin-left:0">Remove the phone? It gets nothing new, and its key is deleted here. A new phone needs a new empty room.</div>
+              <button type="button" class="btn go" id="ph-yes">Remove</button> <button type="button" class="btn" id="ph-no">Keep</button>
+            </div>
+          </div>
+          <div class="sub bad" id="ph-err" style="margin-left:0" role="alert"></div>
+        </div>
       </section>
       <section id="sec-about">
         <div class="mono">06 About</div>
@@ -1193,6 +1228,110 @@ $("rl-leave").onclick = async () => {
   const r = await relayDo({action:"leave"}, $("rl-leave"));
   if (r && r.ok){ $("rl-codebox").hidden = true; $("rl-codetext").textContent = ""; }
 };
+// 1.3.0: the phone (Settings, 05 Sync). The page never sees the phone key or the token; the pairing payload only once.
+let PHONE_ST = null;   // the last GET /api/phone answer
+function renderPhone(p){
+  PHONE_ST = p; if (!p) return;
+  const sub = $("ph-sub");
+  if (p.allowed === false){ sub.textContent = p.problem || "The phone is switched off on this machine."; for (const id of ["ph-pair","ph-pairbtn","ph-on","ph-warn"]) $(id).hidden = true; return; }
+  $("ph-pair").hidden = !!p.paired; $("ph-on").hidden = !p.paired; $("ph-pairbtn").hidden = false;
+  const oldm = p.old_machines || [];   // a machine before 1.3.0 knows no [PHONE-...] tag: its Claude reads a phone line as typed
+  $("ph-warn").hidden = !oldm.length;
+  $("ph-warn").textContent = oldm.length ? oldm.map(m => m.machine + " runs " + m.version).join(", ")
+    + ". Update " + (oldm.length > 1 ? "them" : "it") + " to 1.3.0 or later first: until then a Claude there reads a line from the phone as typed, whatever the switch below says." : "";
+  $("ph-pairbtn").textContent = p.paired ? "Pair again (new key, the old phone is dropped)" : "Pair a phone";
+  $("ph-pairbtn").classList.toggle("go", !p.paired);   // once paired it drops the old phone: not the bright button
+  sub.textContent = !p.paired ? "Off. No phone is paired." : (p.on ? "On" : "Paired, not running") + ", through " + p.host + ":" + p.port
+    + ". Sent " + (p.pushed || 0) + ", taken " + (p.accepted || 0) + (p.refused ? ", refused " + p.refused : "") + "." + (p.error ? " Problem: " + p.error : "");
+  const box = $("ph-sess"); box.textContent = "";
+  for (const c of p.choices || []){
+    const lab = el("label","sub"); lab.style.cssText = "margin-left:0;display:flex;gap:8px;align-items:center";
+    const cb = el("input"); cb.type = "checkbox"; cb.checked = (p.sessions || []).includes(c.sid);
+    cb.onchange = () => phoneDo("/api/phone/sessions", {sessions: [...box.querySelectorAll("input")].filter(x => x.checked).map(x => x.dataset.sid)});
+    cb.dataset.sid = c.sid; lab.append(cb, document.createTextNode(c.name)); box.append(lab);
+  }
+  $("ph-claude").checked = !!p.ask_claude;
+}
+async function loadPhone(){
+  $("ph-err").textContent = "";
+  try { renderPhone(await api("/api/phone", {headers:{"X-Line-Token":TOKEN}, cache:"no-store"})); }
+  catch(e){
+    if (e.status === 403 && /never/.test(e.message)) return renderPhone({allowed:false, problem:e.message});   // config.json "phone": "never"
+    try { renderPhone(await write("/api/phone", () => ({headers:{"X-Line-Token":TOKEN}, cache:"no-store"}))); }
+    catch(e2){ $("ph-err").textContent = e2.message; }
+  }
+}
+async function phoneDo(path, body, btn){
+  $("ph-err").textContent = ""; if (btn) btn.disabled = true;
+  try { const r = await postJSON(path, body); if (r.phone) renderPhone(r.phone); return r; }
+  catch(e){ $("ph-err").textContent = e.message; return null; }
+  finally { if (btn) btn.disabled = false; }
+}
+// 1.4.0: the pairing code as a QR code. It holds the phone's key, so it lives only in the canvas and the hidden text
+// element while shown: no variable keeps it, nothing stores it, and it is wiped (canvas cleared and sized to 0, text
+// emptied, box hidden, timer stopped) on Done, when it runs out, on Remove, on a new Pair and when Settings closes.
+let PH_TIMER = 0;   // the countdown's interval; it knows only the expiry time
+function phoneWipe(note){
+  if (PH_TIMER){ clearInterval(PH_TIMER); PH_TIMER = 0; }
+  const c = $("ph-qr"), g = c.width ? c.getContext("2d") : null;
+  if (g) g.clearRect(0, 0, c.width, c.height);
+  c.width = 0; c.height = 0; c.style.width = c.style.height = "0px";
+  $("ph-codetext").textContent = ""; $("ph-codetext").hidden = true;
+  $("ph-showtext").textContent = "Show as text"; $("ph-showtext").setAttribute("aria-expanded", "false");
+  $("ph-left").textContent = ""; $("ph-codebox").hidden = true;
+  $("ph-note").textContent = note || ""; $("ph-note").hidden = !note;
+}
+function phoneQR(q){
+  // Whole device pixels per module (crisp on any devicePixelRatio), 4 light modules of quiet zone, at most 400
+  // CSS px and never wider than the block (the 390 px phone layout must not scroll sideways). 400, not 340: the
+  // real payload is a version 15 to 17 code (85 to 93 modules with the quiet zone), and at devicePixelRatio 1 a 340
+  // cap gave 3 px modules (267 px); 400 gives 4 (340 to 372 px), which a phone camera reads from further away.
+  const c = $("ph-qr"), n = q.size + 8, dpr = window.devicePixelRatio || 1;
+  const room = Math.min(400, $("ph-codebox").clientWidth || 400);
+  const ppm = Math.max(1, Math.floor(room * dpr / n));
+  c.width = c.height = n * ppm; c.style.width = c.style.height = (n * ppm / dpr) + "px";
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.fillStyle = "#000";
+  q.rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++){
+      if (row[x] !== "1") continue;
+      let e = x; while (e + 1 < row.length && row[e + 1] === "1") e++;   // one rectangle per dark run
+      g.fillRect((x + 4) * ppm, (y + 4) * ppm, (e - x + 1) * ppm, ppm); x = e;
+    }
+  });
+}
+function phoneCountdown(expires){
+  const tick = () => {
+    const left = Math.ceil(Number(expires) - Date.now() / 1000);   // the same machine made it: the same clock
+    if (!(left > 0)) return phoneWipe("The code ran out. Pair again for a new one.");
+    $("ph-left").textContent = "Valid for " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
+  };
+  tick(); if (!$("ph-codebox").hidden) PH_TIMER = setInterval(tick, 1000);
+}
+$("ph-pairbtn").onclick = async () => {
+  phoneWipe();
+  const r = await phoneDo("/api/phone/pair", {invite: $("ph-inv").value}, $("ph-pairbtn"));
+  if (!r || !r.payload) return;
+  $("ph-inv").value = ""; $("ph-codetext").textContent = r.payload; $("ph-codebox").hidden = false;
+  if (r.qr && r.qr.rows) phoneQR(r.qr);
+  else { $("ph-codetext").hidden = false; $("ph-showtext").textContent = "Hide the text"; $("ph-showtext").setAttribute("aria-expanded", "true"); }
+  if (r.expires) phoneCountdown(r.expires);
+};
+$("ph-done").onclick = () => phoneWipe();
+$("ph-showtext").onclick = () => {
+  const t = $("ph-codetext"); t.hidden = !t.hidden;
+  $("ph-showtext").textContent = t.hidden ? "Show as text" : "Hide the text";
+  $("ph-showtext").setAttribute("aria-expanded", t.hidden ? "false" : "true");
+};
+window.addEventListener("pagehide", () => phoneWipe());
+$("ph-claude").onchange = () => phoneDo("/api/phone/ask_claude", {on: $("ph-claude").checked});
+$("ph-remove").onclick = () => { $("ph-confirm").hidden = false; $("ph-yes").focus(); };
+$("ph-no").onclick = () => { $("ph-confirm").hidden = true; };
+$("ph-yes").onclick = async () => {
+  phoneWipe();   // at once: a code for a phone being removed must not stay on the screen, whatever the relay answers
+  const r = await phoneDo("/api/phone/remove", {}, $("ph-yes"));
+  if (r && r.ok) $("ph-confirm").hidden = true;
+};
 // The Voice switch: on = the microphone listens for "hey Jarvis" on this machine; off = the listener
 // is stopped and the local model is unloaded from memory.
 const VOICE_WORDS = {starting:"Starting: loading the models.", listening:"Listening. Say \u201chey Jarvis\u201d.", heard:"Heard you. Go on.",
@@ -1421,6 +1560,8 @@ function addMsg(m, live){   // live: arrived after the first load (the history n
     meta.append(el("span","name",nameOf(m.from)), el("span",null,fmtTime(m.ts)));
     if (m.to && m.to.length) meta.append(el("span","to","to " + m.to.map(nameOf).join(", ")));
     if (m.voice) meta.append(el("span","to","spoken, heard by the microphone"));
+    if (m.via === "phone") meta.append(el("span","to","via phone" + (m.phone_dropped && m.phone_dropped.length
+      ? "; not sent to " + m.phone_dropped.join(", ") + " (the phone may not ask a Claude)" : "")));   // 1.3.0
     box.append(meta);
   }
   box.append(el("div","body",m.text || ""));
@@ -1708,7 +1849,7 @@ function openSettings(open, section){
     const was = box.hidden;
     box.hidden = false; setHash(section === "sec-acc" ? "accounts" : "settings");
     let cards = null;
-    if (was){ accStagger = true; cards = showAccounts(); loadSettings().catch(() => {}); $("set-close").focus(); }
+    if (was){ accStagger = true; cards = showAccounts(); loadSettings().catch(() => {}); loadPhone(); $("set-close").focus(); }
     if (section){
       goSection(section);
       // the cards arrive after the panel opens: jump again once they are in, else the pane is too short to scroll there
@@ -1716,6 +1857,7 @@ function openSettings(open, section){
     } else if (was) goSection("sec-general");
   } else if (!box.hidden){
     closeModel(false);
+    phoneWipe();   // 1.4.0: the phone's pairing code never outlives the Settings view
     box.hidden = true;
     if (location.hash === "#settings" || location.hash === "#accounts") setHash("");
     (phone() ? $("tb-set") : $("ringbtn")).focus();   // 0.18.0: on a phone, back to the top bar's Settings

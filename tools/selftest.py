@@ -3376,11 +3376,176 @@ def phone_routes():
     s4, _ = get("/icon.svg", host="evil.example")
     if (s3, s4) != (403, 403):
         bad.append("a foreign Host got %s %s" % (s3, s4))
-    if server.VERSION != "1.2.1":
+    if server.VERSION != "1.5.1":
         bad.append("VERSION %s" % server.VERSION)
     return not bad, "; ".join(bad)
 check("phone (0.18.0): GET /manifest.webmanifest (standalone, black, start /) and /icon.svg answer 200 without the page "
-      "key and without it in them, 403 on a foreign Host; VERSION is 1.2.1", phone_routes)
+      "key and without it in them, 403 on a foreign Host; VERSION is 1.5.1", phone_routes)
+
+
+def phone_bridge_guards():
+    """1.3.0: GET /api/phone and POST /api/phone/{pair,sessions,ask_claude,remove} need the page key, a loopback Host
+    and a loopback caller; with config.json "phone": "never" every one refuses with the reason and the bridge does not
+    start. GET /api/phone answers without a key or a token in it."""
+    bad = []
+    posts = ["/api/phone/pair", "/api/phone/sessions", "/api/phone/ask_claude", "/api/phone/remove"]
+
+    def call(method, path, tok=True, host=None, port=None):
+        c = http.client.HTTPConnection("127.0.0.1", port or app.server_address[1], timeout=10)
+        h = {"Content-Type": "application/json"}
+        if tok:
+            h["X-Line-Token"] = server.TOKEN if tok is True else tok
+        if host:
+            h["Host"] = host
+        c.request(method, path, body="{}" if method == "POST" else None, headers=h)
+        r = c.getresponse()
+        raw = r.read().decode("utf-8", "replace")
+        c.close()
+        return r.status, raw
+    for method, path in [("GET", "/api/phone")] + [("POST", p) for p in posts]:
+        for how, kw in (("no key", {"tok": False}), ("a wrong key", {"tok": "x" * 32}), ("a foreign Host", {"host": "evil.example"})):
+            st = call(method, path, **kw)[0]
+            if st != 403:
+                bad.append("%s %s with %s: %s" % (method, path, how, st))
+    far = FarCaller(("127.0.0.1", 0), server.Handler)
+    threading.Thread(target=far.serve_forever, daemon=True).start()
+    try:
+        for method, path in [("GET", "/api/phone")] + [("POST", p) for p in posts]:
+            st = call(method, path, port=far.server_address[1])[0]
+            if st != 403:
+                bad.append("%s %s from 203.0.113.5: %s" % (method, path, st))
+    finally:
+        far.shutdown()
+        far.server_close()
+    st, raw = call("GET", "/api/phone")
+    d = json.loads(raw) if st == 200 else {}
+    if st != 200 or d.get("allowed") is not True or d.get("paired") is not False or d.get("on") is not False:
+        bad.append("GET /api/phone with the key: %s %s" % (st, raw[:200]))
+    if any(k in d for k in ("key", "token", "payload")):
+        bad.append("GET /api/phone carries %s" % sorted(d))
+    st, raw = call("POST", "/api/phone/sessions")
+    if st != 409:
+        bad.append("ticks with no phone paired: %s %s" % (st, raw[:120]))
+    keep = server.CFG.get("phone")
+    try:
+        server.CFG["phone"] = "never"
+        for method, path in [("GET", "/api/phone")] + [("POST", p) for p in posts]:
+            st, raw = call(method, path)
+            if st != 403 or "never" not in raw:
+                bad.append('"never": %s %s gave %s %s' % (method, path, st, raw[:120]))
+        if server.phone_start() is not False or server.PHONE["obj"] is not None:
+            bad.append('"never": phone_start() started a bridge')
+    finally:
+        if keep is None:
+            server.CFG.pop("phone", None)
+        else:
+            server.CFG["phone"] = keep
+    return not bad, "; ".join(bad)
+check("phone bridge (1.3.0): GET /api/phone and POST /api/phone/pair, sessions, ask_claude, remove answer 403 without "
+      "the page key, with a wrong key, with a foreign Host and from a caller that is not loopback; with the key: not "
+      "paired, off, no secret in the answer; with \"phone\": \"never\" every route refuses with the reason and the "
+      "bridge does not start", phone_bridge_guards)
+
+
+def phone_line_tags():
+    """1.3.0: a line from the phone sent while the phone may not ask a Claude is tagged [PHONE-...] (information) for a
+    Claude or a company member, and read as typed by a local model; with the switch on it is a typed line for everyone.
+    The PHONE rule is in a Claude's rules, not in a local model's; an owner named "Phone" never gets the PHONE tag."""
+    bad = []
+    claude = {"id": "pc1", "name": "PC1", "machine": server.MACHINE, "provider": "claude_cli"}
+    cloud = {"id": "pc2", "name": "PC2", "machine": server.MACHINE, "provider": "openai"}
+    local = {"id": "pl1", "name": "PL1", "machine": server.MACHINE, "provider": "ollama"}
+    m = {"kind": "human", "from": server.HUMAN["id"], "to": [], "text": "hi", "ts": "2026-12-05T10:00:00.000Z",
+         "machine": server.MACHINE, "via": "phone", "phone_claude": False, "file": "x.json"}
+    own = "[%s-abcd1234]" % server.owner_tag()
+    for who, ag in (("a Claude", claude), ("a company member", cloud)):
+        if not server.transcript_line(m, "abcd1234", "main", ag).startswith("[PHONE-abcd1234]"):
+            bad.append("%s does not see [PHONE-...]" % who)
+    if not server.transcript_line(m, "abcd1234", "main", local).startswith(own):
+        bad.append("a local model does not read it as typed")
+    on = dict(m)
+    del on["phone_claude"]
+    if not server.transcript_line(on, "abcd1234", "main", claude).startswith(own):
+        bad.append("with the switch on, a Claude does not read it as typed")
+    typed = {k: v for k, v in m.items() if k not in ("via", "phone_claude")}
+    if not server.transcript_line(typed, "abcd1234", "main", claude).startswith(own):
+        bad.append("a typed line changed")
+    if "[PHONE-...]" not in server.room_rules(claude, "abcd1234") or "[PHONE-...]" in server.room_rules(local, "abcd1234"):
+        bad.append("the PHONE rule is in the wrong rules")
+    keep = dict(server.HUMAN)
+    try:
+        server.HUMAN["name"] = "Phone"
+        if server.owner_tag() == "PHONE":
+            bad.append("an owner named Phone gets the PHONE tag")
+    finally:
+        server.HUMAN.clear()
+        server.HUMAN.update(keep)
+    return not bad, "; ".join(bad)
+check("phone bridge (1.3.0): a phone line sent while the phone may not ask a Claude is [PHONE-...] information for a "
+      "Claude and a company member, typed for a local model; with the switch on it is typed for all; typed lines are "
+      "unchanged; an owner named Phone never gets the PHONE tag", phone_line_tags)
+
+
+def phone_qr_text():
+    """1.4.0: the QR code holds theline://pair/ + the payload (never plain text a phone camera would offer to search);
+    parse_payload reads the bare form, the QR form and the payload inside other text, the same dict each time, and
+    refuses text without LINEPHONE1-. server.phone_payload answers the QR rows next to the payload."""
+    import phone_bridge
+    import qr
+    bad = []
+    d = phone_bridge.pairing_payload("relay.example", 443, "ab" * 16, "r_" + "1" * 16, bytes(range(32)), "c" * 20, 1.5e9)
+    text = phone_bridge.payload_text(d)
+    qt = phone_bridge.qr_text(text)
+    if qt != "theline://pair/" + text or phone_bridge.QR_PREFIX != "theline://pair/":
+        bad.append("qr_text %r" % qt[:30])
+    want = phone_bridge.parse_payload(text)
+    for form in (qt, " " + qt + "\n", "pair with this: " + text + " (thanks)", text[:40] + "\n " + text[40:]):
+        try:
+            if phone_bridge.parse_payload(form) != want:
+                bad.append("another dict for %r" % form[:24])
+        except Exception as e:
+            bad.append("%r: %s" % (form[:24], e))
+    for junk in ("", "theline://pair/", "https://example.com/?q=hello", "linephone1-" + text[11:], "LINEPHONE1"):
+        try:
+            phone_bridge.parse_payload(junk)
+            bad.append("took %r" % junk[:24])
+        except Exception:
+            pass
+    ans = server.phone_payload({"host": "relay.example", "port": 443, "pin": "ab" * 16, "relay_room": "r_x",
+                                "key": "11" * 32}, {"invite": "c" * 20, "expires": 1.5e9})
+    q = ans.get("qr") or {}
+    if set(ans) != {"payload", "expires", "qr"} or set(q) != {"size", "rows"} or len(q.get("rows") or []) != q.get("size"):
+        bad.append("phone_payload keys %s / %s" % (sorted(ans), sorted(q)))
+    elif q["rows"] != qr.encode(phone_bridge.qr_text(ans["payload"]), "M")["rows"]:
+        bad.append("the rows are not the QR text's")
+    real = qr.encode
+    try:
+        qr.encode = lambda *a, **k: (_ for _ in ()).throw(ValueError("x"))
+        ans2 = server.phone_payload({"host": "h", "port": 1, "pin": "00" * 16, "key": "11" * 32}, {"invite": "c" * 20})
+        if "qr" in ans2 or not ans2.get("payload"):
+            bad.append("a failed QR did not leave the payload alone: %s" % sorted(ans2))
+    finally:
+        qr.encode = real
+    return not bad, "; ".join(bad)
+check("phone QR (1.4.0): the QR text is theline://pair/ + the payload; parse_payload reads the bare, QR and embedded "
+      "forms the same and refuses text without LINEPHONE1-; the pair answer carries the QR rows, and a failed QR "
+      "leaves only the payload", phone_qr_text)
+
+
+def packaged_modules():
+    """1.4.0: every module of this folder that server.py imports is in the Mac bundle's file list (app/mac/build.sh)
+    and the Windows pack's fallback list (windows/pack.ps1). 1.3.0 added phone_bridge.py to neither: a bundled Mac app
+    would have stopped at its first import."""
+    root = os.path.dirname(HERE)
+    src = open(os.path.join(root, "server.py"), encoding="utf-8").read()
+    mods = [m for m in re.findall(r"(?m)^import (\w+)", src) if os.path.exists(os.path.join(root, m + ".py"))]
+    mac = open(os.path.join(root, "app", "mac", "build.sh"), encoding="utf-8").read()
+    win = open(os.path.join(root, "windows", "pack.ps1"), encoding="utf-8").read()
+    miss = [m for m in mods if not re.search(r"for f in [^;]*\b%s\.py\b" % m, mac)] + \
+           [m + " (pack.ps1)" for m in mods if "'%s.py'" % m not in win]
+    return bool(mods) and "qr" in mods and not miss, "missing: %s (modules %s)" % (miss, mods)
+check("packaging (1.4.0): every local module server.py imports (qr and phone_bridge too) is in the Mac bundle's list "
+      "and the Windows pack's fallback list", packaged_modules)
 
 def tour_page():
     """1.2.0: every control the tour points at is in the page, so renaming one cannot quietly leave a step pointing at
